@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Top 10 des titres suisses</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1f2b;--mut:#667085;--bd:#e3e7ee;--up:#0a7d3b;--dn:#c0362c;--card:#f6f8fb}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1117;--fg:#e6e9ef;--mut:#8b94a7;--bd:#262c3a;--up:#3ecf7a;--dn:#ff6b60;--card:#161b26}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:22px 14px}
+h1{font-size:22px;margin:0 0 14px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.ctl label{display:flex;flex-direction:column;gap:4px;color:var(--mut);font-size:13px}
+input,select,button{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font:inherit}
+input{width:110px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 6px;border-bottom:1px solid var(--bd);text-align:right}
+th{color:var(--mut);font-weight:500;font-size:13px}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td:first-child{color:var(--mut);width:28px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.r{cursor:pointer}.r:hover{background:var(--card)}
+.det td{width:auto;padding:6px 0 14px;text-align:left}
+.rg{display:flex;gap:6px;margin-bottom:6px}
+.rg button{padding:4px 10px;font-size:13px;cursor:pointer}
+.rg button.on{border-color:var(--fg)}
+svg.ch{width:100%;height:auto;display:block;touch-action:pan-y}
+svg.ch text{fill:var(--mut);font-size:11px}
+.tip{min-height:22px;color:var(--mut);font-size:13px}
+small{display:block;color:var(--mut);margin-top:14px;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Top 10 des titres suisses</h1>
+  <div class="ctl">
+    <label>Prix maximum (CHF)<input id="max" type="number" min="1" step="1"></label>
+    <label>Période
+      <select id="per">
+        <option value="d">Jour</option>
+        <option value="w">Semaine</option>
+        <option value="m">Mois</option>
+        <option value="y">Année</option>
+      </select>
+    </label>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Titre</th><th>Cours (CHF)</th><th>Évolution</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <small>Clique sur une ligne pour afficher l’historique du titre.</small>
+  <small id="upd"></small>
+  <small>Cours différés d’au moins 15 minutes, source Yahoo Finance (non officielle). À titre d’information uniquement, ceci n’est pas un conseil financier.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let data=null,openSym=null,range=63;
+const G={W:600,H:190,L:46,R:8,T:10,B:22};
+function load(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+$('max').value=load('max','150');$('per').value=load('per','d');
+const pct=v=>(v>0?'+':'')+v.toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+const fd=x=>x.split('-').reverse().join('.');
+function series(s){const n=range>=250?s.h.length:Math.min(range,s.h.length);return{v:s.h.slice(-n),d:data.dates.slice(-n)}}
+function chart(s){
+  const{v,d}=series(s),vals=v.filter(x=>x!=null);
+  if(vals.length<2)return'<p>Pas assez de données.</p>';
+  const mn=Math.min(...vals),mx=Math.max(...vals),sp=(mx-mn)||1,{W,H,L,R,T,B}=G;
+  const X=i=>L+i*(W-L-R)/(v.length-1),Y=x=>T+(1-(x-mn)/sp)*(H-T-B);
+  let p='';v.forEach((x,i)=>{if(x!=null)p+=(i&&v[i-1]!=null?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1)});
+  const col=vals[vals.length-1]>=vals[0]?'var(--up)':'var(--dn)';
+  const btn=[[21,'1 mois'],[63,'3 mois'],[250,'1 an']].map(([n,l])=>`<button data-r="${n}" class="${n===range?'on':''}">${l}</button>`).join('');
+  return`<div class="rg">${btn}</div><svg class="ch" viewBox="0 0 ${W} ${H}" data-s="${s.s}" data-mn="${mn}" data-mx="${mx}">
+<text x="${L-6}" y="${T+4}" text-anchor="end">${mx.toFixed(2)}</text><text x="${L-6}" y="${H-B}" text-anchor="end">${mn.toFixed(2)}</text>
+<text x="${L}" y="${H-6}">${fd(d[0])}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${fd(d[d.length-1])}</text>
+<path d="${p}" fill="none" stroke="${col}" stroke-width="2"/>
+<line id="vl" y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="3" visibility="hidden"/><circle id="pt" r="4" fill="${col}" visibility="hidden"/></svg><div class="tip" id="tip">Survole ou glisse sur la courbe pour voir les valeurs.</div>`;
+}
+function render(){
+  const tb=$('rows');
+  if(!data){tb.innerHTML='<tr><td colspan="4">Données indisponibles pour le moment.</td></tr>';return}
+  const max=parseFloat($('max').value),per=$('per').value;
+  const list=data.stocks.filter(s=>s.p<max&&s[per]!=null).sort((a,b)=>b[per]-a[per]).slice(0,10);
+  tb.innerHTML=list.length?list.map((s,i)=>`<tr class="r" data-s="${s.s}"><td>${i+1}</td><td>${s.s}</td><td>${s.p.toFixed(2)}</td><td class="${s[per]>=0?'up':'dn'}">${pct(s[per])}</td></tr>`+(openSym===s.s&&s.h?`<tr class="det"><td colspan="4">${chart(s)}</td></tr>`:'')).join(''):'<tr><td colspan="4">Aucun titre sous ce prix.</td></tr>';
+  $('upd').textContent='Dernière mise à jour : '+new Date(data.updated).toLocaleString('fr-CH')+' · '+data.stocks.length+' titres suivis';
+}
+async function refresh(){
+  try{data=await(await fetch('data.json?t='+Date.now())).json()}catch(e){data=null}
+  render();
+}
+$('rows').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-r]');
+  if(b){range=+b.dataset.r;render();return}
+  const tr=e.target.closest('tr.r');
+  if(tr){openSym=openSym===tr.dataset.s?null:tr.dataset.s;render()}
+});
+$('rows').addEventListener('pointermove',e=>{
+  const sv=e.target.closest('svg.ch');if(!sv||!data)return;
+  const s=data.stocks.find(x=>x.s===sv.dataset.s),{v,d}=series(s),{W,H,L,R,T,B}=G;
+  const r=sv.getBoundingClientRect(),fx=((e.clientX-r.left)/r.width*W-L)/(W-L-R);
+  const i=Math.max(0,Math.min(v.length-1,Math.round(fx*(v.length-1))));
+  if(v[i]==null)return;
+  const mn=+sv.dataset.mn,mx=+sv.dataset.mx,x=L+i*(W-L-R)/(v.length-1),y=T+(1-(v[i]-mn)/((mx-mn)||1))*(H-T-B);
+  const vl=sv.querySelector('#vl'),pt=sv.querySelector('#pt');
+  vl.setAttribute('x1',x);vl.setAttribute('x2',x);vl.setAttribute('visibility','visible');
+  pt.setAttribute('cx',x);pt.setAttribute('cy',y);pt.setAttribute('visibility','visible');
+  $('tip').textContent=fd(d[i])+' : '+v[i].toFixed(2)+' CHF';
+});
+$('max').addEventListener('input',e=>{save('max',e.target.value);render()});
+$('per').addEventListener('change',e=>{save('per',e.target.value);render()});
+refresh();setInterval(refresh,300000);
+</script>
+</body>
+</html>
